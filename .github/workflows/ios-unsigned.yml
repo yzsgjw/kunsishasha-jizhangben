@@ -1,4 +1,4 @@
-name: iOS Unsigned IPA (困死鲨鲨的记账本)
+name: iOS Unsigned IPA
 
 # 只产出「未签名 ipa」，交给本人在 Windows 上用 Sideloadly / 爱思助手 以
 # 自己的 Apple ID 自签名安装。不需要任何 Apple 证书或仓库 Secrets。

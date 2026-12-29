@@ -1,0 +1,94 @@
+name: iOS Unsigned IPA (困死鲨鲨的记账本)
+
+# 只产出「未签名 ipa」，交给本人在 Windows 上用 Sideloadly / 爱思助手 以
+# 自己的 Apple ID 自签名安装。不需要任何 Apple 证书或仓库 Secrets。
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  FLUTTER_VERSION: "3.27.3"
+
+jobs:
+  ios-unsigned:
+    name: Build unsigned iOS IPA
+    runs-on: macos-latest
+    timeout-minutes: 150
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Select latest Xcode
+        run: |
+          set -euo pipefail
+          ls -la /Applications/ | grep Xcode || true
+          LATEST_XCODE=$(ls -d /Applications/Xcode*.app 2>/dev/null | sort -V | tail -1)
+          if [ -n "$LATEST_XCODE" ]; then
+            echo "Selecting Xcode: $LATEST_XCODE"
+            sudo xcode-select -s "$LATEST_XCODE"
+          fi
+          xcodebuild -version
+          xcodebuild -showsdks | grep -i ios || true
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          channel: stable
+          cache: false
+
+      - name: Cache pub dependencies
+        uses: actions/cache@v4
+        with:
+          path: ~/.pub-cache
+          key: pub-${{ runner.os }}-${{ env.FLUTTER_VERSION }}-${{ hashFiles('pubspec.lock') }}
+          restore-keys: |
+            pub-${{ runner.os }}-${{ env.FLUTTER_VERSION }}-
+
+      - name: Flutter pub get
+        run: flutter pub get
+
+      - name: Build local AI native bridge
+        env:
+          BEECOUNT_LOCAL_AI: "1"
+        run: |
+          set -euo pipefail
+          python3 native/local_ai/build.py ios
+          python3 native/local_ai/build_speech.py ios
+
+      - name: Build iOS (release, no codesign)
+        env:
+          BEECOUNT_LOCAL_AI: "1"
+        run: |
+          set -euo pipefail
+          flutter build ios --release --no-codesign \
+            --dart-define=APP_CHANNEL=ipa \
+            --dart-define=BEECOUNT_LOCAL_AI=true \
+            --dart-define=CI_VERSION=4.3.1 \
+            --dart-define=GIT_COMMIT=${GITHUB_SHA} \
+            --dart-define=BUILD_TIME=${GITHUB_RUN_ID}
+
+      - name: Package unsigned IPA
+        run: |
+          set -euo pipefail
+          APP_PATH="build/ios/iphoneos/Runner.app"
+          test -d "$APP_PATH"
+          IPA_NAME="kunsishasha-jizhangben-4.3.1-unsigned.ipa"
+          rm -rf Payload "$IPA_NAME"
+          mkdir -p Payload
+          cp -R "$APP_PATH" Payload/
+          /usr/bin/zip -qry "$IPA_NAME" Payload
+          ls -la "$IPA_NAME"
+          shasum -a 256 "$IPA_NAME"
+          /usr/libexec/PlistBuddy -c "Print :CFBundleDisplayName" "$APP_PATH/Info.plist" || true
+          /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP_PATH/Info.plist" || true
+
+      - name: Upload unsigned IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-unsigned-ipa
+          path: kunsishasha-jizhangben-4.3.1-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 30

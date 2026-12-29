@@ -14,21 +14,19 @@ env:
 jobs:
   ios-unsigned:
     name: Build unsigned iOS IPA
-    runs-on: macos-latest
+    runs-on: macos-15
+    # 注意：macos-latest / macos-14 在本仓库排队 15 分钟后会被取消，
+    # 实测仅 macos-15 能稳定分配到 GitHub 托管 runner。
     timeout-minutes: 150
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Select latest Xcode
+      - name: Show Xcode version
         run: |
           set -euo pipefail
           ls -la /Applications/ | grep Xcode || true
-          LATEST_XCODE=$(ls -d /Applications/Xcode*.app 2>/dev/null | sort -V | tail -1)
-          if [ -n "$LATEST_XCODE" ]; then
-            echo "Selecting Xcode: $LATEST_XCODE"
-            sudo xcode-select -s "$LATEST_XCODE"
-          fi
+          xcode-select -p
           xcodebuild -version
           xcodebuild -showsdks | grep -i ios || true
 
